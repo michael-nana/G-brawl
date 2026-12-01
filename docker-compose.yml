@@ -1,0 +1,22 @@
+﻿services:
+  postgres:
+    image: postgres:17
+    container_name: g-brawl-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gbrawl
+      POSTGRES_PASSWORD: gbrawl_dev_password
+      POSTGRES_DB: gbrawl
+    ports:
+      - "5433:5432"
+    volumes:
+      - g_brawl_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gbrawl -d gbrawl"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  g_brawl_postgres_data:
+

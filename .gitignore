@@ -1,0 +1,17 @@
+# Variables d'environnement locales
+.env
+.env.*
+!.env.example
+
+# Dépendances et sorties générées
+**/node_modules/
+**/dist/
+**/build/
+**/coverage/
+**/.expo/
+**/generated/
+
+# Fichiers système et éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
