@@ -3,7 +3,8 @@
 
 generator client {
   provider = "prisma-client"
-  output   = "../generated/prisma"
+  output   = "../src/prisma/generated"
+  moduleFormat = "esm"
 }
 
 datasource db {
@@ -90,6 +91,7 @@ model Avatar {
   name      String         @unique
   category  AvatarCategory
   imageUrl  String
+  isActive  Boolean        @default(true)
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
 
@@ -292,6 +294,12 @@ model PointTransaction {
 // ─────────────────────────────────────────────
 // Audit
 // ─────────────────────────────────────────────
+
+model DictionaryWord {
+  id        String   @id @default(uuid())
+  word      String   @unique
+  createdAt DateTime @default(now())
+}
 
 model AuditLog {
   id        String   @id @default(uuid())
