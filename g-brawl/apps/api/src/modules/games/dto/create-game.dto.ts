@@ -1,6 +1,10 @@
-import { IsIn } from 'class-validator';
+import { IsIn, IsString, Length } from 'class-validator';
 
 export class CreateGameDto {
-  @IsIn(['MULTI'])
-  mode!: 'MULTI';
+  @IsIn(['SOLO', 'MULTI'])
+  mode!: 'SOLO' | 'MULTI';
+
+  @IsString()
+  @Length(4, 40)
+  word!: string;
 }

@@ -14,7 +14,9 @@ import { JoinGameDto } from './dto/join-game.dto.js';
 import { SetSecretDto } from './dto/set-secret.dto.js';
 import { RequestLetterDto } from './dto/request-letter.dto.js';
 import { GuessWordDto } from './dto/guess-word.dto.js';
+import { UsePowerUpDto } from '../power-ups/dto/use-power-up.dto.js';
 import { GamesService } from './services/games.service.js';
+import { PowerUpsService } from '../power-ups/services/power-ups.service.js';
 import { GameWsExceptionFilter } from './filters/game-ws-exception.filter.js';
 
 type AuthSocket = Socket & { data: { user?: AuthenticatedUser } };
@@ -25,7 +27,7 @@ type AuthSocket = Socket & { data: { user?: AuthenticatedUser } };
 export class GamesGateway implements OnGatewayInit, OnGatewayConnection {
   @WebSocketServer() private server!: Server;
 
-  constructor(private readonly jwt: JwtService, private readonly games: GamesService) {}
+  constructor(private readonly jwt: JwtService, private readonly games: GamesService, private readonly powerUps: PowerUpsService) {}
 
   afterInit(server: Server): void {
     this.games.setRealtimePublisher((gameId, event, payload) => server.to(`game:${gameId}`).emit(event, payload));
@@ -94,8 +96,25 @@ export class GamesGateway implements OnGatewayInit, OnGatewayConnection {
   }
 
   @SubscribeMessage('game:usePowerUp')
-  usePowerUp(): never {
-    throw new WsException({ code: 'POWER_UPS_MODULE_NOT_AVAILABLE', message: 'Power-ups seront activés avec le module dédié.' });
+  async usePowerUp(@ConnectedSocket() client: AuthSocket, @MessageBody() body: unknown) {
+    const dto = await this.parse(UsePowerUpDto, body);
+    const userId = client.data.user!.sub;
+    const result = await this.powerUps.purchase(userId, dto.gameId, dto.code);
+    await client.join(`game:${dto.gameId}`);
+    const state = await this.games.getGameState(dto.gameId, userId);
+    const moves = await this.games.getMoves(dto.gameId, userId);
+    this.server.to(`game:${dto.gameId}`).emit('game:move', moves.at(-1));
+    this.server.to(`game:${dto.gameId}`).emit('game:state', state);
+    if (result.finished) {
+      const winner = state.players.find((player) => player.result === 'WON');
+      this.server.to(`game:${dto.gameId}`).emit('game:finished', {
+        winnerId: winner?.id ?? null,
+        endReason: state.endReason ?? 'FINISHED',
+        players: state.players.map(({ id, nickname, secretWord, result }) => ({ id, nickname, secretWord, result })),
+        pointsAwarded: winner?.userId ? (state.mode === 'SOLO' ? 10 : 20) : 0,
+      });
+    }
+    return { ...result, state };
   }
 
   private async apply(client: AuthSocket, gameId: string, action: { type: 'LETTER_REQUEST'; letter: string } | { type: 'WORD_GUESS'; word: string }) {
@@ -108,11 +127,12 @@ export class GamesGateway implements OnGatewayInit, OnGatewayConnection {
       this.server.to(`game:${gameId}`).emit('game:move', move);
       this.server.to(`game:${gameId}`).emit('game:state', state);
       if (state.status === 'FINISHED' || state.status === 'ABANDONED') {
+        const winner = state.players.find((player) => player.result === 'WON');
         this.server.to(`game:${gameId}`).emit('game:finished', {
-          winnerId: state.players.find((player) => player.result === 'WON')?.id ?? null,
+          winnerId: winner?.id ?? null,
           endReason: state.endReason ?? state.status,
           players: state.players.map(({ id, nickname, secretWord, result }) => ({ id, nickname, secretWord, result })),
-          pointsAwarded: 0,
+          pointsAwarded: winner?.userId ? (state.mode === 'SOLO' ? 10 : 20) : 0,
         });
       } else if (before.currentPlayerId !== state.currentPlayerId || before.turnDeadline !== state.turnDeadline) {
         this.server.to(`game:${gameId}`).emit('game:turnChanged', { currentPlayerId: state.currentPlayerId, turnDeadline: state.turnDeadline });

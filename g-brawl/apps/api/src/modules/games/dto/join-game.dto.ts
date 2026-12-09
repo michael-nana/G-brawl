@@ -5,4 +5,8 @@ export class JoinGameDto {
   @Length(6, 6)
   @Matches(/^[A-HJ-NP-Z2-9]{6}$/)
   roomCode!: string;
+
+  @IsString()
+  @Length(4, 40)
+  word!: string;
 }

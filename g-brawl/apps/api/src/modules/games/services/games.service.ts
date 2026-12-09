@@ -10,6 +10,7 @@ import { randomInt } from 'node:crypto';
 import {
   GameEndReason,
   GameMode,
+  PointReason,
   GameStatus,
   MoveResult,
   MoveType,
@@ -20,6 +21,8 @@ import { GameEngineService } from '../../game-engine/services/game-engine.servic
 import { GameRuleViolation } from '../../game-engine/services/game-rule-violation.js';
 import type { GameEngineStateDto } from '../../game-engine/dto/game-engine-state.dto.js';
 import type { GameActionDto } from '../../game-engine/dto/game-action.dto.js';
+import { BotService } from '../../bot/services/bot.service.js';
+import { PointsService } from '../../points/services/points.service.js';
 import type { CreateGameDto } from '../dto/create-game.dto.js';
 import type { JoinGameDto } from '../dto/join-game.dto.js';
 import type { SetSecretDto } from '../dto/set-secret.dto.js';
@@ -36,20 +39,26 @@ const PLAYER_SELECT = {
 @Injectable()
 export class GamesService implements OnModuleInit, OnModuleDestroy {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly botTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private publishRealtime: ((gameId: string, event: string, payload: unknown) => void) | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly dictionary: DictionaryService,
     private readonly engine: GameEngineService,
+    private readonly bot: BotService,
+    private readonly points: PointsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
     const running = await this.prisma.game.findMany({
       where: { status: GameStatus.IN_PROGRESS, turnDeadline: { not: null } },
-      select: { id: true, turnDeadline: true },
+      select: { id: true, turnDeadline: true, currentPlayerId: true, players: { select: { id: true, isBot: true } } },
     });
-    for (const game of running) this.scheduleTurn(game.id, game.turnDeadline!);
+    for (const game of running) {
+      this.scheduleTurn(game.id, game.turnDeadline!);
+      if (game.players.some((player) => player.id === game.currentPlayerId && player.isBot)) this.scheduleBotTurn(game.id);
+    }
     const waiting = await this.prisma.game.findMany({
       where: { status: GameStatus.WAITING, roomExpiresAt: { not: null } },
       select: { id: true, roomExpiresAt: true },
@@ -59,7 +68,9 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy(): void {
     for (const timer of this.timers.values()) clearTimeout(timer);
+    for (const timer of this.botTimers.values()) clearTimeout(timer);
     this.timers.clear();
+    this.botTimers.clear();
   }
 
   setRealtimePublisher(publisher: (gameId: string, event: string, payload: unknown) => void): void {
@@ -67,7 +78,37 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
   }
 
   async createGame(userId: string, dto: CreateGameDto) {
-    if (dto.mode !== 'MULTI') throw new ConflictException('SOLO_MODE_NOT_AVAILABLE_YET');
+    const secretWord = this.normalizeSecretWord(dto.word);
+    if (dto.mode === 'SOLO') {
+      const botWord = await this.dictionary.pickBotWord();
+      const now = new Date();
+      const deadline = new Date(now.getTime() + TURN_MS);
+      const game = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.game.create({
+          data: {
+            mode: GameMode.SOLO,
+            status: GameStatus.SETUP,
+            createdById: userId,
+            startedAt: now,
+            players: { create: [
+              { userId, turnOrder: 0, secretWord },
+              { isBot: true, turnOrder: 1, secretWord: botWord },
+            ] },
+          },
+          include: { players: { select: { id: true, turnOrder: true } } },
+        });
+        const human = created.players.find((player) => player.turnOrder === 0);
+        if (!human) throw new ConflictException('SOLO_PLAYER_CREATION_FAILED');
+        return tx.game.update({
+          where: { id: created.id },
+          data: { status: GameStatus.IN_PROGRESS, currentPlayerId: human.id, turnDeadline: deadline },
+          select: { id: true, roomCode: true, status: true, roomExpiresAt: true },
+        });
+      });
+      this.scheduleTurn(game.id, deadline);
+      return game;
+    }
+
     const roomCode = await this.generateRoomCode();
     const now = new Date();
     const expiresAt = new Date(now.getTime() + ROOM_TTL_MS);
@@ -78,7 +119,7 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
         roomCode,
         roomExpiresAt: expiresAt,
         createdById: userId,
-        players: { create: { userId, turnOrder: 0 } },
+        players: { create: { userId, turnOrder: 0, secretWord } },
       },
       select: { id: true, roomCode: true, status: true, roomExpiresAt: true },
     });
@@ -87,9 +128,10 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
   }
 
   async joinGame(userId: string, dto: JoinGameDto) {
+    const secretWord = this.normalizeSecretWord(dto.word);
     const game = await this.prisma.game.findUnique({
       where: { roomCode: dto.roomCode.toUpperCase() },
-      include: { players: { select: { id: true, userId: true, turnOrder: true } } },
+      include: { players: { select: { id: true, userId: true, turnOrder: true, secretWord: true }, orderBy: { turnOrder: 'asc' } } },
     });
     if (!game) throw new NotFoundException('ROOM_NOT_FOUND');
     if (game.status !== GameStatus.WAITING || !game.roomExpiresAt || game.roomExpiresAt <= new Date()) {
@@ -100,15 +142,23 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
     const opponent = await this.prisma.user.findUnique({ where: { id: game.createdById }, select: { nickname: true } });
     const player = await this.prisma.user.findUnique({ where: { id: userId }, select: { nickname: true } });
     if (opponent?.nickname === player?.nickname) throw new ConflictException('SAME_NICKNAME_NOT_ALLOWED');
+    const startNow = new Date();
+    const deadline = new Date(startNow.getTime() + TURN_MS);
+    const creatorHasSecret = game.players[0].secretWord !== null;
     const updated = await this.prisma.$transaction(async (tx) => {
-      await tx.gamePlayer.create({ data: { gameId: game.id, userId, turnOrder: 1 } });
+      await tx.gamePlayer.create({ data: { gameId: game.id, userId, turnOrder: 1, secretWord } });
       return tx.game.update({
         where: { id: game.id },
-        data: { status: GameStatus.SETUP, roomExpiresAt: null },
+        data: {
+          status: creatorHasSecret ? GameStatus.IN_PROGRESS : GameStatus.SETUP,
+          roomExpiresAt: null,
+          ...(creatorHasSecret ? { currentPlayerId: game.players[0].id, startedAt: startNow, turnDeadline: deadline } : {}),
+        },
         select: { id: true, status: true, roomCode: true },
       });
     });
     this.clearTimer(game.id);
+    if (creatorHasSecret) this.scheduleTurn(game.id, deadline);
     return updated;
   }
 
@@ -145,6 +195,15 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
     const game = await this.loadGameForUser(gameId, userId);
     const actor = game.players.find((player) => player.userId === userId)!;
     if (!actor.secretWord || game.players.some((player) => !player.secretWord)) throw new ConflictException('SECRETS_NOT_READY');
+    await this.applyGameAction(gameId, actor.id, action);
+    return this.getGameState(gameId, userId);
+  }
+
+  private async applyGameAction(gameId: string, actorId: string, action: GameActionDto) {
+    const game = await this.loadGame(gameId);
+    if (!game.players.some((player) => player.id === actorId && player.secretWord) || game.players.some((player) => !player.secretWord)) {
+      throw new ConflictException('SECRETS_NOT_READY');
+    }
     const state: GameEngineStateDto = {
       status: game.status,
       currentPlayerId: game.currentPlayerId,
@@ -153,14 +212,14 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
         playerId: player.id,
         secretWord: player.secretWord!,
         guessedLetters: game.moves.filter((move) => move.playerId === player.id && move.type === MoveType.LETTER_REQUEST && move.letter).map((move) => move.letter!),
-        revealedPositions: [...new Set(game.moves.filter((move) => move.playerId !== player.id && move.type === MoveType.LETTER_REQUEST && move.result === MoveResult.HIT).flatMap((move) => move.revealedPositions))],
+        revealedPositions: [...new Set(game.moves.filter((move) => move.playerId !== player.id && ((move.type === MoveType.LETTER_REQUEST && move.result === MoveResult.HIT) || (move.type === MoveType.POWER_UP && move.result === MoveResult.REVEALED))).flatMap((move) => move.revealedPositions))],
         consecutiveTimeouts: player.consecutiveTimeouts,
         result: player.result,
       })),
     };
     let transition;
     try {
-      transition = this.engine.applyAction(state, actor.id, action, new Date());
+      transition = this.engine.applyAction(state, actorId, action, new Date());
     } catch (error) {
       if (error instanceof GameRuleViolation) throw new ConflictException({ code: error.code });
       throw error;
@@ -175,7 +234,7 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
       });
       if (claimed.count !== 1) throw new ConflictException('GAME_STATE_CHANGED_RETRY');
       await tx.move.create({ data: {
-        gameId, playerId: actor.id, type: transition.move.type, result: transition.move.result,
+        gameId, playerId: actorId, type: transition.move.type, result: transition.move.result,
         letter: transition.move.letter, word: transition.move.word,
         revealedPositions: transition.move.revealedPositions, createdAt: transition.move.createdAt,
       } });
@@ -185,9 +244,28 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
           result: player.result ?? null,
         } });
       }
+      const scoringPlayer = game.players.find((player) => player.id === actorId);
+      if (scoringPlayer?.userId && transition.move.type === MoveType.LETTER_REQUEST && transition.move.result === MoveResult.HIT) {
+        const earned = transition.move.revealedPositions.length;
+        if (earned > 0) {
+          await this.points.award(tx, scoringPlayer.userId, gameId, earned, PointReason.LETTER_FOUND);
+        }
+      }
+      if (transition.finish) {
+        const winner = game.players.find((player) => player.id === transition.finish!.winnerId);
+        if (winner?.userId) {
+          const earned = game.mode === GameMode.SOLO ? 10 : 20;
+          await this.points.award(tx, winner.userId, gameId, earned, game.mode === GameMode.SOLO ? PointReason.WIN_SOLO : PointReason.WIN_MULTI);
+        }
+      }
     });
-    if (nextDeadline) this.scheduleTurn(gameId, nextDeadline); else this.clearTimer(gameId);
-    return this.getGameState(gameId, userId);
+    if (nextDeadline) {
+      this.scheduleTurn(gameId, nextDeadline);
+      if (game.players.some((player) => player.id === transition.state.currentPlayerId && player.isBot)) this.scheduleBotTurn(gameId);
+    } else {
+      this.clearTimer(gameId);
+      this.clearBotTimer(gameId);
+    }
   }
 
   async getActiveGameIds(userId: string): Promise<string[]> {
@@ -204,13 +282,13 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
     const finished = game.status === GameStatus.FINISHED || game.status === GameStatus.ABANDONED;
     const players: PublicGamePlayer[] = game.players.map((player) => {
       const guesses = moves.filter((move) => move.playerId === player.id && move.type === MoveType.LETTER_REQUEST).map((move) => move.letter!).filter(Boolean);
-      const revealMoves = moves.filter((move) => move.playerId !== player.id && move.type === MoveType.LETTER_REQUEST && move.result === MoveResult.HIT);
+      const revealMoves = moves.filter((move) => move.playerId !== player.id && ((move.type === MoveType.LETTER_REQUEST && move.result === MoveResult.HIT) || (move.type === MoveType.POWER_UP && move.result === MoveResult.REVEALED)));
       const positions = new Set(revealMoves.flatMap((move) => move.revealedPositions));
       const pattern = player.secretWord
         ? [...player.secretWord].map((letter, index) => positions.has(index) || finished ? letter : '_').join(' ')
         : null;
       return {
-        id: player.id, userId: player.userId, nickname: player.user?.nickname ?? 'Invité',
+        id: player.id, userId: player.userId, nickname: player.isBot ? 'G-Brawl Bot' : player.user?.nickname ?? 'Invité',
         avatar: player.user?.avatar ?? null, isBot: player.isBot, turnOrder: player.turnOrder,
         pattern, guessedLetters: guesses, result: player.result,
         ...(finished && player.secretWord ? { secretWord: player.secretWord } : {}),
@@ -226,7 +304,7 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
 
   async getMoves(gameId: string, userId: string): Promise<PublicMove[]> {
     const game = await this.loadGameForUser(gameId, userId);
-    const playerNames = new Map(game.players.map((player) => [player.id, player.user?.nickname ?? 'Invité']));
+    const playerNames = new Map(game.players.map((player) => [player.id, player.isBot ? 'G-Brawl Bot' : player.user?.nickname ?? 'Invité']));
     const isFinished = game.status === GameStatus.FINISHED || game.status === GameStatus.ABANDONED;
     return game.moves.map((move) => ({
       id: move.id, playerId: move.playerId, nickname: playerNames.get(move.playerId) ?? 'Invité',
@@ -250,11 +328,17 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
     return { items: page.map((game) => ({
       id: game.id, mode: game.mode, status: game.status, endReason: game.endReason,
       createdAt: game.createdAt, finishedAt: game.finishedAt,
-      players: game.players.map((p) => ({ id: p.id, userId: p.userId, nickname: p.user?.nickname ?? 'Invité', avatar: p.user?.avatar ?? null, isBot: p.isBot, turnOrder: p.turnOrder, result: p.result })),
+      players: game.players.map((p) => ({ id: p.id, userId: p.userId, nickname: p.isBot ? 'G-Brawl Bot' : p.user?.nickname ?? 'Invité', avatar: p.user?.avatar ?? null, isBot: p.isBot, turnOrder: p.turnOrder, result: p.result })),
     })), nextCursor: hasMore ? page.at(-1)?.id ?? null : null };
   }
 
   private async loadGameForUser(gameId: string, userId: string) {
+    const game = await this.loadGame(gameId);
+    if (!game.players.some((player) => player.userId === userId)) throw new ForbiddenException('NOT_A_GAME_PARTICIPANT');
+    return game;
+  }
+
+  private async loadGame(gameId: string) {
     const game = await this.prisma.game.findUnique({
       where: { id: gameId },
       include: {
@@ -263,8 +347,13 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (!game) throw new NotFoundException('GAME_NOT_FOUND');
-    if (!game.players.some((player) => player.userId === userId)) throw new ForbiddenException('NOT_A_GAME_PARTICIPANT');
     return game;
+  }
+
+  private normalizeSecretWord(value: string): string {
+    const validation = this.dictionary.validateSecretWord(value);
+    if (!validation.valid) throw new ConflictException({ code: 'INVALID_SECRET_WORD', reason: validation.reason });
+    return validation.normalized;
   }
 
   private async generateRoomCode(): Promise<string> {
@@ -281,6 +370,71 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
     const timer = setTimeout(() => { void this.expireTurn(gameId); }, delay);
     timer.unref?.();
     this.timers.set(gameId, timer);
+  }
+
+  private scheduleBotTurn(gameId: string): void {
+    this.clearBotTimer(gameId);
+    const timer = setTimeout(() => {
+      this.botTimers.delete(gameId);
+      void this.playBotTurn(gameId);
+    }, 900);
+    timer.unref?.();
+    this.botTimers.set(gameId, timer);
+  }
+
+  private clearBotTimer(gameId: string): void {
+    const existing = this.botTimers.get(gameId);
+    if (existing) clearTimeout(existing);
+    this.botTimers.delete(gameId);
+  }
+
+  private async playBotTurn(gameId: string): Promise<void> {
+    const game = await this.loadGame(gameId);
+    if (game.mode !== GameMode.SOLO || game.status !== GameStatus.IN_PROGRESS || !game.currentPlayerId) return;
+    const botPlayer = game.players.find((player) => player.id === game.currentPlayerId && player.isBot);
+    const humanPlayer = game.players.find((player) => !player.isBot && player.userId);
+    if (!botPlayer || !humanPlayer?.userId) return;
+
+    if (game.skipBotNextTurn) {
+      const deadline = new Date(Date.now() + TURN_MS);
+      const skipped = await this.prisma.game.updateMany({
+        where: { id: gameId, status: GameStatus.IN_PROGRESS, currentPlayerId: botPlayer.id, skipBotNextTurn: true, turnDeadline: game.turnDeadline },
+        data: { skipBotNextTurn: false, currentPlayerId: humanPlayer.id, turnDeadline: deadline },
+      });
+      if (skipped.count === 1) {
+        this.scheduleTurn(gameId, deadline);
+        const state = await this.getGameState(gameId, humanPlayer.userId);
+        this.publishRealtime?.(gameId, 'game:state', state);
+        this.publishRealtime?.(gameId, 'game:turnChanged', { currentPlayerId: state.currentPlayerId, turnDeadline: state.turnDeadline });
+      }
+      return;
+    }
+
+    const publicState = await this.getGameState(gameId, humanPlayer.userId);
+    const humanPublic = publicState.players.find((player) => player.id === humanPlayer.id);
+    const botPublic = publicState.players.find((player) => player.id === botPlayer.id);
+    if (!humanPublic?.pattern || !botPublic) return;
+    const botMoves = game.moves.filter((move) => move.playerId === botPlayer.id && move.type === MoveType.LETTER_REQUEST);
+    const missedLetters = botMoves.filter((move) => move.result === MoveResult.MISS && move.letter).map((move) => move.letter!);
+    const action = await this.bot.chooseAction(humanPublic.pattern, botPublic.guessedLetters, missedLetters);
+    await this.applyGameAction(gameId, botPlayer.id, action);
+
+    const state = await this.getGameState(gameId, humanPlayer.userId);
+    const moves = await this.getMoves(gameId, humanPlayer.userId);
+    const latestMove = moves.at(-1);
+    if (latestMove) this.publishRealtime?.(gameId, 'game:move', latestMove);
+    this.publishRealtime?.(gameId, 'game:state', state);
+    if (state.status === GameStatus.FINISHED || state.status === GameStatus.ABANDONED) {
+      const winner = state.players.find((player) => player.result === 'WON');
+      this.publishRealtime?.(gameId, 'game:finished', {
+        winnerId: winner?.id ?? null,
+        endReason: state.endReason ?? state.status,
+        players: state.players.map(({ id, nickname, secretWord, result }) => ({ id, nickname, secretWord, result })),
+        pointsAwarded: winner?.userId ? (state.mode === GameMode.SOLO ? 10 : 20) : 0,
+      });
+    } else {
+      this.publishRealtime?.(gameId, 'game:turnChanged', { currentPlayerId: state.currentPlayerId, turnDeadline: state.turnDeadline });
+    }
   }
 
   private scheduleRoomExpiry(gameId: string, deadline: Date): void {
@@ -314,8 +468,13 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
         await tx.move.create({ data: { gameId, playerId: transition.move.playerId, type: MoveType.TIMEOUT, result: MoveResult.TIMEOUT, revealedPositions: [], createdAt: transition.move.createdAt } });
         for (const p of transition.state.players) await tx.gamePlayer.update({ where: { id: p.playerId }, data: { consecutiveTimeouts: p.consecutiveTimeouts, result: p.result ?? null } });
       });
-      if (transition.state.turnDeadline) this.scheduleTurn(gameId, transition.state.turnDeadline);
-      else this.clearTimer(gameId);
+      if (transition.state.turnDeadline) {
+        this.scheduleTurn(gameId, transition.state.turnDeadline);
+        if (game.players.some((player) => player.id === transition.state.currentPlayerId && player.isBot)) this.scheduleBotTurn(gameId);
+      } else {
+        this.clearTimer(gameId);
+        this.clearBotTimer(gameId);
+      }
       const participantId = game.players.find((player) => player.userId)?.userId;
       if (participantId) {
         const snapshot = await this.getGameState(gameId, participantId);

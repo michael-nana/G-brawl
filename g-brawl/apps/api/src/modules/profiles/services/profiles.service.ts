@@ -48,7 +48,7 @@ export class ProfilesService {
         data.avatar = { disconnect: true };
       } else {
         const avatar = await this.prisma.avatar.findFirst({
-          where: { id: dto.avatarId, isActive: true },
+          where: { id: dto.avatarId, isActive: true, OR: [{ price: 0 }, { owners: { some: { userId } } }] },
           select: { id: true },
         });
         if (!avatar) {
@@ -85,3 +85,4 @@ export class ProfilesService {
     );
   }
 }
+

@@ -7,7 +7,6 @@ export class AuthUserDto {
   role!: Role;
   avatarId!: string | null;
   balance!: number;
-  lifetimePoints!: number;
   createdAt!: Date;
 
   static from(user: User): AuthUserDto {
@@ -18,7 +17,6 @@ export class AuthUserDto {
     dto.role = user.role;
     dto.avatarId = user.avatarId;
     dto.balance = user.balance;
-    dto.lifetimePoints = user.lifetimePoints;
     dto.createdAt = user.createdAt;
     return dto;
   }

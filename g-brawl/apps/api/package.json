@@ -10,6 +10,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
+    "admin:promote": "node scripts/promote-admin.mjs",
     "postinstall": "prisma skills sync || exit 0",
     "prebuild": "prisma generate",
     "prestart": "prisma generate",

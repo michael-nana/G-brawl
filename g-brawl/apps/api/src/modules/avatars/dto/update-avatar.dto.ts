@@ -1,4 +1,4 @@
-import { IsBoolean, IsEnum, IsString, Length, ValidateIf } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Length, Max, Min, ValidateIf } from 'class-validator';
 import { AvatarCategory } from '../../../prisma/generated/enums.js';
 
 export class UpdateAvatarDto {
@@ -15,7 +15,14 @@ export class UpdateAvatarDto {
   @IsString()
   @Length(1, 2048)
   imageUrl?: string;
+
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   isActive?: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(1000000)
+  price?: number;
 }

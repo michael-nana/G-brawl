@@ -45,6 +45,7 @@ enum GameStatus {
 enum GameEndReason {
   WORD_GUESSED
   WRONG_GUESS
+  ALL_LETTERS_FOUND
 }
 
 enum PlayerResult {
@@ -80,6 +81,7 @@ enum PointReason {
   WIN_SOLO
   WIN_MULTI
   POWER_UP_PURCHASE
+  AVATAR_PURCHASE
 }
 
 // ─────────────────────────────────────────────
@@ -92,14 +94,26 @@ model Avatar {
   category  AvatarCategory
   imageUrl  String
   isActive  Boolean        @default(true)
+  price     Int            @default(0)
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
 
   users User[]
+  owners AvatarOwnership[]
 
   @@index([category])
 }
 
+model AvatarOwnership {
+  userId     String
+  avatarId   String
+  purchasedAt DateTime @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  avatar     Avatar    @relation(fields: [avatarId], references: [id], onDelete: Cascade)
+
+  @@id([userId, avatarId])
+  @@index([avatarId])
+}
 model User {
   id             String   @id @default(uuid())
   email          String   @unique
@@ -112,12 +126,10 @@ model User {
 
   avatarId       String?
   avatar         Avatar?  @relation(fields: [avatarId], references: [id], onDelete: SetNull)
+  ownedAvatars   AvatarOwnership[]
 
   // Points dépensables (diminue à l'achat d'un power-up)
   balance        Int      @default(0)
-  // Points cumulés à vie (jamais diminués) : le grade en est dérivé, il n'est pas stocké
-  lifetimePoints Int      @default(0)
-
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -126,7 +138,7 @@ model User {
   pointTransactions PointTransaction[]
   auditLogs         AuditLog[]
 
-  @@index([lifetimePoints]) // classement
+  @@index([balance]) // classement et grades
   @@index([avatarId])
 }
 
@@ -269,8 +281,7 @@ model PowerUpUse {
 // Points
 // ─────────────────────────────────────────────
 
-// Journal en ajout seul. balance / lifetimePoints en sont des dénormalisations
-// mises à jour dans la même transaction.
+// Journal en ajout seul ; balance est mise à jour dans la même transaction.
 model PointTransaction {
   id        String      @id @default(uuid())
   userId    String
@@ -317,3 +328,4 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([createdAt])
 }
+

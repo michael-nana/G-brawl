@@ -34,12 +34,12 @@ export class GameEngineService {
   ): GameEngineTransitionDto {
     const state = this.copyAndValidateState(source);
     this.assertInProgress(state);
-    this.assertCurrentPlayer(state, actorId);
-    this.assertTurnNotExpired(state, now);
 
     const actor = this.getPlayer(state, actorId);
     const opponent = this.getOpponent(state, actorId);
     if (action.type === 'LETTER_REQUEST') {
+      this.assertCurrentPlayer(state, actorId);
+      this.assertTurnNotExpired(state, now);
       return this.requestLetter(state, actor, opponent, action.letter, now, turnDurationMs);
     }
     return this.guessWord(state, actor, opponent, action.word, now);
@@ -130,6 +130,18 @@ export class GameEngineService {
       now,
       { letter },
     );
+    if (opponent.revealedPositions.length === opponent.secretWord.length) {
+      state.status = GameStatus.FINISHED;
+      state.currentPlayerId = null;
+      state.turnDeadline = null;
+      actor.result = PlayerResult.WON;
+      opponent.result = PlayerResult.LOST;
+      return this.transition(state, move, {
+        winnerId: actor.playerId,
+        loserId: opponent.playerId,
+        reason: GameEndReason.ALL_LETTERS_FOUND,
+      });
+    }
     return this.transition(state, move, null);
   }
 

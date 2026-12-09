@@ -6,8 +6,12 @@ import { AvatarsModule } from './modules/avatars/avatars.module.js';
 import { PrismaModule } from './modules/prisma/prisma.module.js';
 import { ProfilesModule } from './modules/profiles/profiles.module.js';
 import { GamesModule } from './modules/games/games.module.js';
+import { PointsModule } from './modules/points/points.module.js';
+import { PowerUpsModule } from './modules/power-ups/power-ups.module.js';
+import { LeaderboardModule } from './modules/leaderboard/leaderboard.module.js';
+import { AuditModule } from './modules/audit/audit.module.js';
 
 @Module({
-  imports: [PrismaModule, AuthModule, AvatarsModule, ProfilesModule, DictionaryModule, GameEngineModule, GamesModule],
+  imports: [PrismaModule, AuthModule, AvatarsModule, ProfilesModule, DictionaryModule, GameEngineModule, GamesModule, PointsModule, PowerUpsModule, LeaderboardModule, AuditModule],
 })
 export class AppModule {}

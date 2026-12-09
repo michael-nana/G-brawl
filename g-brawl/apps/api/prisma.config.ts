@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, env } from "prisma/config";
 
 const apiDirectory = dirname(fileURLToPath(import.meta.url));
-process.loadEnvFile(resolve(apiDirectory, "../../../.env"));
+process.loadEnvFile(resolve(apiDirectory, "../../.env"));
 
 export default defineConfig({
   schema: "prisma/schema.prisma",

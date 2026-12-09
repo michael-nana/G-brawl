@@ -2,7 +2,7 @@ import type { Avatar, User } from '../../../prisma/generated/client.js';
 import type { AvatarCategory } from '../../../prisma/generated/enums.js';
 
 type UserWithAvatar = User & { avatar: Avatar | null };
-type Grade = 'Bronze' | 'Argent' | 'Or' | 'Platine' | 'Diamant';
+type Grade = 'Pigeonneau' | 'Roucouleur' | 'Plumeur' | 'Voyageur' | 'Brawler' | 'Légende';
 
 export class ProfileAvatarDto {
   id!: string;
@@ -25,7 +25,6 @@ export class ProfileResponseDto {
   nickname!: string;
   avatar!: ProfileAvatarDto | null;
   balance!: number;
-  lifetimePoints!: number;
   grade!: Grade;
 
   static from(user: UserWithAvatar): ProfileResponseDto {
@@ -34,16 +33,16 @@ export class ProfileResponseDto {
     dto.nickname = user.nickname;
     dto.avatar = user.avatar ? ProfileAvatarDto.from(user.avatar) : null;
     dto.balance = user.balance;
-    dto.lifetimePoints = user.lifetimePoints;
-    dto.grade = this.gradeFor(user.lifetimePoints);
+    dto.grade = this.gradeFor(user.balance);
     return dto;
   }
 
   private static gradeFor(points: number): Grade {
-    if (points >= 2000) return 'Diamant';
-    if (points >= 1000) return 'Platine';
-    if (points >= 500) return 'Or';
-    if (points >= 200) return 'Argent';
-    return 'Bronze';
+    if (points >= 1000) return 'Légende';
+    if (points >= 500) return 'Brawler';
+    if (points >= 300) return 'Voyageur';
+    if (points >= 150) return 'Plumeur';
+    if (points >= 50) return 'Roucouleur';
+    return 'Pigeonneau';
   }
 }

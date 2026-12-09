@@ -6,7 +6,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 
 async function bootstrap(): Promise<void> {
-  const workspaceEnvPath = resolve(process.cwd(), '../../../.env');
+  const workspaceEnvPath = resolve(process.cwd(), '../../.env');
   if (existsSync(workspaceEnvPath)) {
     process.loadEnvFile(workspaceEnvPath);
   }
@@ -16,6 +16,14 @@ async function bootstrap(): Promise<void> {
   }
 
   const app = await NestFactory.create(AppModule);
+  const corsOrigins = new Set([
+    'http://localhost:4173',
+    'http://127.0.0.1:4173',
+    'http://localhost:8081',
+    'http://127.0.0.1:8081',
+    ...(process.env.CORS_ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean),
+  ]);
+  app.enableCors({ origin: [...corsOrigins], credentials: true });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
