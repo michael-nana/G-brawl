@@ -5,3 +5,4 @@ export default function IndexRoute() {
   const { token } = useSession();
   return <Redirect href={token ? '/(tabs)' : '/auth/login'} />;
 }
+

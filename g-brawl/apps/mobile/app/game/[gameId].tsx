@@ -25,15 +25,15 @@ import { brandFor, type BrandColors } from '@/src/theme';
 import { useAppTheme } from '@/src/theme-context';
 import * as Clipboard from 'expo-clipboard';
 
-// 👉 chemins à rediriger
+// ?? chemins � rediriger
 const MASCOT_INVITE = require('@/assets/imgs/messager.webp'); // hibou avec l'enveloppe
 
-// ðŸ‘‰ METS ICI LES CHEMINS DE TES 2 MASCOTTES
+// 👉 METS ICI LES CHEMINS DE TES 2 MASCOTTES
 const MASCOT_FOUND = require('@/assets/imgs/trouvelettre.webp'); // quand TU trouves une lettre
 const MASCOT_WAIT = require('@/assets/imgs/reflechi.webp'); // quand le BOT joue
 
-// Si ton serveur renvoie des positions qui commencent Ã  0, laisse 1 (affiche 2 pour l'index 1).
-// Si elles commencent dÃ©jÃ  Ã  1, mets 0.
+// Si ton serveur renvoie des positions qui commencent à 0, laisse 1 (affiche 2 pour l'index 1).
+// Si elles commencent déjà à 1, mets 0.
 const POSITION_OFFSET = 1;
 
 const GREEN = '#43A95A';
@@ -93,7 +93,7 @@ export default function GameScreen() {
     socketRef.current = socket;
     socket.on('connect', () => setConnected(true));
     socket.on('disconnect', () => setConnected(false));
-    socket.on('connect_error', (cause) => { setConnected(false); setError(cause.message === 'UNAUTHORIZED' ? 'Ta session a expirÃ©.' : 'Connexion de jeu interrompue.'); });
+    socket.on('connect_error', (cause) => { setConnected(false); setError(cause.message === 'UNAUTHORIZED' ? 'Ta session a expiré.' : 'Connexion de jeu interrompue.'); });
     socket.on('game:state', (state: PublicGame) => { if (state.id === gameId) setGame(state); });
     socket.on('game:move', (move: PublicMove) => setMoves((current) => current.some((item) => item.id === move.id) ? current : [...current, move]));
     socket.on('game:error', (cause: { message?: string; code?: string }) => handleGameError(cause.message || cause.code));
@@ -153,7 +153,7 @@ export default function GameScreen() {
     if (!socket) throw new Error('Connexion de jeu indisponible.');
     if (socket.connected) return socket;
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => { cleanup(); reject(new Error('Le serveur de jeu ne rÃ©pond pas.')); }, 10_000);
+      const timer = setTimeout(() => { cleanup(); reject(new Error('Le serveur de jeu ne répond pas.')); }, 10_000);
       const onConnect = () => { cleanup(); resolve(); };
       const onError = () => { cleanup(); reject(new Error('Connexion au serveur de jeu impossible.')); };
       const cleanup = () => { clearTimeout(timer); socket.off('connect', onConnect); socket.off('connect_error', onError); };
@@ -184,7 +184,7 @@ export default function GameScreen() {
 
   const submitSecret = () => {
     const normalized = secret.trim().normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toUpperCase();
-    if (!/^[A-Z]{4,20}$/u.test(normalized)) { setError('Choisis un mot de 4 Ã  20 lettres.'); return; }
+    if (!/^[A-Z]{4,20}$/u.test(normalized)) { setError('Choisis un mot de 4 à 20 lettres.'); return; }
     void act('game:setSecret', { word: secret.trim() }).then(() => setSecret(''));
   };
   const submitLetter = () => {
@@ -202,7 +202,7 @@ export default function GameScreen() {
     void act('game:guessWord', { word: guess.trim() }).then(() => setGuess(''));
   };
 
-  /* ---------------------------- Ã©tats simples ---------------------------- */
+  /* ---------------------------- états simples ---------------------------- */
   if (loading) return <SafeAreaView style={styles.safe}><ActivityIndicator color={brand.ink} style={{ marginTop: 80 }} /></SafeAreaView>;
   if (!game) {
     return (
@@ -217,7 +217,7 @@ export default function GameScreen() {
   }
 
   if (game.status === 'WAITING') {
-  return <WaitingRoom roomCode={game.roomCode} nickname={user?.nickname ?? 'Joueur'} avatarUrl={user?.avatar?.imageUrl} />;
+  return <WaitingRoom game={game} userId={user?.id} busy={busy} onStart={() => void act('game:start', {})} />;
 }
 
   const mySecretSubmitted = me?.pattern !== null && me?.pattern !== undefined;
@@ -235,14 +235,14 @@ export default function GameScreen() {
 
   const bannerInfo = lastMove ? bannerFor(lastMove, me?.id, oppCap) : null;
 
-  const fmt = (s: number | null) => (s === null ? 'â€“:â€“â€“' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+  const fmt = (s: number | null) => (s === null ? '–:––' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 
   return (
     <SafeAreaView style={styles.safe}>
       <TopAlert message={topAlert} version={topAlertVersion} onDismiss={dismissTopAlert} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {/* ---------------- En-tÃªte ---------------- */}
+          {/* ---------------- En-tête ---------------- */}
           <View style={styles.topRow}>
             <Pressable onPress={() => router.back()} hitSlop={12} style={styles.closeBtn}>
               <MaterialCommunityIcons name="close" size={30} color={brand.ink} />
@@ -273,9 +273,9 @@ export default function GameScreen() {
           {/* ---------------- Choix du mot secret ---------------- */}
           {game.status === 'SETUP' ? (
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>{mySecretSubmitted ? 'Ton mot est verrouillÃ©' : 'Choisis ton mot secret'}</Text>
+              <Text style={styles.cardTitle}>{mySecretSubmitted ? 'Ton mot est verrouillé' : 'Choisis ton mot secret'}</Text>
               <Text style={[styles.muted, { marginTop: 6 }]}>
-                {mySecretSubmitted ? 'Le jeu dÃ©marre dÃ¨s que ton adversaire a choisi le sien.' : 'Choisis de 4 Ã  20 lettres. Ton adversaire ne le verra pas avant la fin.'}
+                {mySecretSubmitted ? 'Le jeu démarre dès que ton adversaire a choisi le sien.' : 'Choisis de 4 à 20 lettres. Ton adversaire ne le verra pas avant la fin.'}
               </Text>
               {!mySecretSubmitted ? (
                 <>
@@ -291,7 +291,7 @@ export default function GameScreen() {
             </View>
           ) : null}
 
-          {/* ---------------- Partie en cours / terminÃ©e ---------------- */}
+          {/* ---------------- Partie en cours / terminée ---------------- */}
           {game.status === 'IN_PROGRESS' || finished ? (
             <>
               {/* === TOUR DU BOT / ADVERSAIRE === */}
@@ -320,7 +320,7 @@ export default function GameScreen() {
                 </>
               ) : (
                 <>
-                  {/* === Ã€ TOI / FIN === */}
+                  {/* === À TOI / FIN === */}
                   <View style={styles.card}>
                     <Text style={styles.cardTitle}>Mot de {oppLabel}</Text>
                     <Tiles cells={parsePattern(opponent?.pattern).map((l) => ({ letter: l, on: l !== null }))} size={tileSize(parsePattern(opponent?.pattern).length || 5, innerWidth)} numbered />
@@ -351,12 +351,12 @@ export default function GameScreen() {
                         </Pressable>
                       </View>
 
-                      <Text style={styles.hint}>1 point par lettre trouvée A· victoire +{game.mode === 'SOLO' ? 10 : 20}</Text>
+                      <Text style={styles.hint}>1 point par lettre trouvée à la victoire +{game.mode === 'SOLO' ? 10 : 20}</Text>
 
                       {/* bonus */}
                       {powerUps.length ? (
                         <View style={[styles.card, { marginTop: 18 }]}>
-                          <Text style={styles.cardTitle}>Bonus à· {user?.balance ?? 0} points</Text>
+                          <Text style={styles.cardTitle}>Bonus  {user?.balance ?? 0} points</Text>
                           <Text style={[styles.muted, { marginTop: 4 }]}>Ils ne consomment pas ton tour. Le prix est retiré de ton solde.</Text>
                           <View style={styles.powerRow}>
                             {powerUps.map((p) => {
@@ -364,7 +364,7 @@ export default function GameScreen() {
                               return (
                                 <Pressable key={p.code} onPress={() => void handlePowerUp(p.code)} disabled={off} style={[styles.powerChip, off && styles.disabled]}>
                                   <MaterialCommunityIcons name="feather" size={16} color={brand.red} />
-                                  <Text style={styles.powerText}>{p.name} à· {p.cost} pts</Text>
+                                  <Text style={styles.powerText}>{p.name} : {p.cost} pts</Text>
                                 </Pressable>
                               );
                             })}
@@ -377,10 +377,10 @@ export default function GameScreen() {
                       <View style={{ flex: 1 }}>
                         <Text style={styles.bigTitle}>{me?.result === 'WON' ? 'Victoire !' : 'Partie terminée'}</Text>
                         <Text style={[styles.muted, { marginTop: 6 }]}>
-                          {game.endReason ? statusLabel(game.endReason) : statusLabel(game.status)} à· {pointsEarned} point{pointsEarned === 1 ? '' : 's'} gagnÃ©{pointsEarned === 1 ? '' : 's'}.
+                          {game.endReason ? statusLabel(game.endReason) : statusLabel(game.status)} : {pointsEarned} point{pointsEarned === 1 ? '' : 's'} gagné{pointsEarned === 1 ? '' : 's'}.
                         </Text>
                         <Pressable onPress={() => router.replace('/(tabs)')} style={[styles.primary, { marginTop: 16, height: 54 }]}>
-                          <Text style={[styles.primaryText, { fontSize: 17 }]}>Retour à l’accueil</Text>
+                          <Text style={[styles.primaryText, { fontSize: 17 }]}>Retour à l'accueil</Text>
                         </Pressable>
                       </View>
                       {me?.result === 'WON' ? <Image source={MASCOT_FOUND} style={styles.resultMascot} resizeMode="contain" /> : null}
@@ -516,23 +516,27 @@ function ErrorBox({ text }: { text: string }) {
   );
 }
 
-function WaitingRoom({ roomCode, nickname, avatarUrl }: { roomCode?: string | null; nickname: string; avatarUrl?: string | null }) {
+function WaitingRoom({ game, userId, busy, onStart }: { game: PublicGame; userId?: string; busy: boolean; onStart(): void }) {
   const { mode } = useAppTheme();
   const brand = brandFor(mode);
   const styles = makeStyles(brand);
   const { width } = useWindowDimensions();
   const [copied, setCopied] = useState(false);
-  const chars = (roomCode ?? '------').split('');
+  const host = game.players.find((player) => player.turnOrder === 0);
+  const opponent = game.players.find((player) => player.turnOrder === 1);
+  const isHost = host?.userId === userId;
+  const canStart = isHost && Boolean(opponent) && !busy;
+  const chars = (game.roomCode ?? '------').split('');
   const gap = 10;
   const tile = Math.min(78, Math.floor((width - 44 - gap * (chars.length - 1)) / chars.length));
 
   const copy = async () => {
-    if (!roomCode) return;
-    await Clipboard.setStringAsync(roomCode);
+    if (!game.roomCode) return;
+    await Clipboard.setStringAsync(game.roomCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
-  const share = () => { if (roomCode) void Share.share({ message: `Rejoins ma partie ! Code de la salle : ${roomCode}` }); };
+  const share = () => { if (game.roomCode) void Share.share({ message: `Rejoins ma partie ! Code de la salle : ${game.roomCode}` }); };
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -550,8 +554,8 @@ function WaitingRoom({ roomCode, nickname, avatarUrl }: { roomCode?: string | nu
           <View style={styles.roomShadow} />
         </View>
 
-        <Text style={styles.roomTitle}>Ta salle est prête</Text>
-        <Text style={styles.roomSubtitle}>Partage ce code à ton ami.</Text>
+        <Text style={styles.roomTitle}>{opponent ? 'Les deux joueurs sont prets' : 'Ta salle est prete'}</Text>
+        <Text style={styles.roomSubtitle}>{opponent ? 'L\'hote peut lancer la partie.' : 'Partage ce code à ton ami.'}</Text>
 
         <View style={[styles.roomCodeRow, { gap }]}>
           {chars.map((ch, i) => (
@@ -573,28 +577,43 @@ function WaitingRoom({ roomCode, nickname, avatarUrl }: { roomCode?: string | nu
         </View>
 
         <View style={styles.roomCard}>
-          <Text style={styles.roomCardTitle}>Joueurs</Text>
-          <View style={styles.roomPlayer}>
-            <Text style={styles.roomPlayerName} numberOfLines={1}>{nickname}</Text>
-            <View style={styles.roomBadge}><Text style={styles.roomBadgeText}>Hôte · Prêt</Text></View>
-          </View>
-          <View style={[styles.roomPlayer, styles.roomPlayerBorder]}>
-            <View style={styles.roomEmptyAvatar}><ActivityIndicator color="#9A9A9A" /></View>
-            <Text style={styles.roomWaiting}>En attente d’un ami…</Text>
-          </View>
+          <Text style={styles.roomCardTitle}>Joueurs : {game.players.length}/2</Text>
+          {[host, opponent].map((player, index) => (
+            <View key={player?.id ?? `empty-${index}`} style={[styles.roomPlayer, index === 1 && styles.roomPlayerBorder]}>
+              {player?.avatar?.imageUrl ? (
+                <Image source={{ uri: resolveImageUrl(player.avatar.imageUrl) }} style={styles.roomAvatar} />
+              ) : (
+                <View style={[styles.roomAvatar, styles.roomAvatarPlaceholder]}>
+                  <MaterialCommunityIcons name="account" size={28} color={brand.muted} />
+                </View>
+              )}
+              <Text style={styles.roomPlayerName} numberOfLines={1}>{player?.nickname ?? 'En attente d\'un ami'}</Text>
+              {player ? <View style={styles.roomBadge}><Text style={styles.roomBadgeText}>{index === 0 ? 'Hôte' : 'Prêt'}</Text></View> : null}
+            </View>
+          ))}
         </View>
 
-        <Text style={styles.roomRules}>Mêmes règles : +1 par lettre, +5 ou −5 pour le mot</Text>
+        <Text style={styles.roomRules}>Mêmes règles : +1 par lettre, +5 ou -5 pour le mot</Text>
 
-        <View style={styles.roomLaunch}>
-          <Text style={styles.roomLaunchTitle}>Lancer la partie</Text>
-          <Text style={styles.roomLaunchSub}>2 joueurs requis</Text>
-        </View>
+        <Pressable
+          onPress={onStart}
+          disabled={!canStart}
+          style={({ pressed }) => [styles.roomLaunch, !canStart && styles.roomLaunchDisabled, pressed && canStart && styles.roomPressed]}
+        >
+          <View style={{ alignItems: 'center' }}>
+            <Text style={[styles.roomLaunchTitle, !canStart && styles.roomLaunchTitleDisabled]}>
+              {busy ? 'Démarrage' : isHost ? (opponent ? 'Lancer la partie' : 'En attente d\'un ami') : 'En attente de l\'hôte'}
+            </Text>
+            <Text style={[styles.roomLaunchSub, !canStart && styles.roomLaunchSubDisabled]}>
+              {isHost ? (opponent ? 'Les deux joueurs sont prêts' : '2 joueurs requis') : `${host?.nickname ?? 'L\'hôte'} lancera la partie`}
+            </Text>
+          </View>
+          {busy ? <ActivityIndicator color={brand.bg} /> : null}
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
 }
-
 /* ====================================================================== */
 /*  Aides                                                                  */
 /* ====================================================================== */
@@ -625,7 +644,7 @@ function bannerFor(move: PublicMove, myId: string | undefined, oppCap: string): 
     if (move.result === 'HIT') {
       const n = move.revealedPositions.length;
       return mine
-        ? { tone: 'good', text: `Tu as trouvé ${L} ${positionsText(move.revealedPositions)} à· +${n}` }
+        ? { tone: 'good', text: `Tu as trouvé ${L} ${positionsText(move.revealedPositions)} : +${n}` }
         : { tone: 'bad', text: `${oppCap} a trouvé ${L} ${positionsText(move.revealedPositions)}` };
     }
     return mine
@@ -636,16 +655,16 @@ function bannerFor(move: PublicMove, myId: string | undefined, oppCap: string): 
     const ok = move.result === 'CORRECT';
     return mine
       ? { tone: ok ? 'good' : 'bad', text: ok ? 'Tu as trouvé le mot !' : 'Mauvais mot, dommage.' }
-      : { tone: ok ? 'bad' : 'good', text: ok ? `${oppCap} a trouvé ton mot.` : `${oppCap} s’est trompé de mot.` };
+      : { tone: ok ? 'bad' : 'good', text: ok ? `${oppCap} a trouvé ton mot.` : `${oppCap} s'est trompé de mot.` };
   }
-  if (move.type === 'POWER_UP') return { tone: 'neutral', text: `${mine ? 'Tu as' : `${oppCap} a`} utilisé un bonus${move.letter ? ` · lettre ${L} révélée` : ''}` };
+  if (move.type === 'POWER_UP') return { tone: 'neutral', text: `${mine ? 'Tu as' : `${oppCap} a`} utilisé un bonus${move.letter ? ` à lettre ${L} révélée` : ''}` };
   if (move.type === 'TIMEOUT') return { tone: 'bad', text: `${mine ? 'Tu as' : `${oppCap} a`} perdu son tour` };
   return { tone: 'neutral', text: 'Un coup a été joué' };
 }
 
 function statusLabel(status: string) { return ({ WAITING: 'En attente d\'un adversaire', SETUP: 'Choix des mots secrets', IN_PROGRESS: 'La manche est lancée', FINISHED: 'Partie terminée', ABANDONED: 'Partie abandonnée', CANCELLED: 'Salle annulée', WORD_GUESSED: 'Mot trouvé', WRONG_GUESS: 'Mauvaise tentative', ALL_LETTERS_FOUND: 'Toutes les lettres trouvées' } as Record<string, string>)[status] ?? status; }
 function friendlyGameError(code?: string) { return ({ INSUFFICIENT_POINTS: 'Tu n\'as pas assez de points pour ce bonus.', POWER_UP_NO_EFFECT: 'Ce bonus ne peut rien révéler de nouveau pour le moment.', POWER_UP_ALREADY_USED: 'Tu as déjà utilisé ce bonus dans cette partie.', POWER_UP_NOT_AVAILABLE: 'Ce bonus n\'est pas disponible dans ce mode.', NOT_CURRENT_PLAYER: 'Attends ton tour pour jouer ou utiliser un bonus.', TURN_EXPIRED: 'Ton tour a expiré. La partie a été mise à jour.', GAME_STATE_CHANGED_RETRY: 'La partie vient de changer. Réessaie.', GAME_NOT_IN_PROGRESS: 'Cette partie est terminée.' } as Record<string, string>)[code ?? ''] ?? code ?? 'Action impossible.'; }
-function describeMove(move: PublicMove) { if (move.type === 'LETTER_REQUEST') return `a demandé ${move.letter} · ${move.result === 'HIT' ? 'trouvé' : 'absent'}`; if (move.type === 'POWER_UP') return `a utilisé un bonus${move.letter ? ` · lettre ${move.letter} révélée` : ''}`; if (move.type === 'WORD_GUESS') return `a tenté un mot · ${move.result === 'CORRECT' ? 'correct' : 'incorrect'}`; if (move.type === 'TIMEOUT') return 'a perdu son tour'; return 'a joué un coup'; }
+function describeMove(move: PublicMove) { if (move.type === 'LETTER_REQUEST') return `a demandé ${move.letter} à ${move.result === 'HIT' ? 'trouvé' : 'absent'}`; if (move.type === 'POWER_UP') return `a utilisé un bonus${move.letter ? ` à lettre ${move.letter} révélée` : ''}`; if (move.type === 'WORD_GUESS') return `a tenté un mot à ${move.result === 'CORRECT' ? 'correct' : 'incorrect'}`; if (move.type === 'TIMEOUT') return 'a perdu son tour'; return 'a joué un coup'; }
 
 /* ====================================================================== */
 /*  Styles                                                                 */
@@ -761,15 +780,19 @@ roomCardTitle: { color: brand.ink, fontSize: 22, fontWeight: '900', letterSpacin
 roomPlayer: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 72 },
 roomPlayerBorder: { borderTopWidth: 1, borderTopColor: brand.border },
 roomAvatar: { width: 54, height: 54, borderRadius: 27, backgroundColor: brand.soft },
-roomPlayerName: { color: brand.ink, fontSize: 20, fontWeight: '800', maxWidth: '45%' },
-roomBadge: { backgroundColor: brand.ink, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8 },
+roomAvatarPlaceholder: { alignItems: 'center', justifyContent: 'center' },
+roomPlayerName: { flex: 1, minWidth: 0, color: brand.ink, fontSize: 17, fontWeight: '800' },
+roomBadge: { backgroundColor: brand.ink, borderRadius: 18, paddingHorizontal: 11, paddingVertical: 8 },
 roomBadgeText: { color: brand.bg, fontSize: 14, fontWeight: '700' },
 roomEmptyAvatar: { width: 54, height: 54, borderRadius: 27, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#CFCFCD', alignItems: 'center', justifyContent: 'center' },
 roomWaiting: { color: brand.muted, fontSize: 18 },
 roomRules: { color: brand.muted, fontSize: 14, textAlign: 'center', marginTop: 16 },
-roomLaunch: { height: 70, borderRadius: 30, backgroundColor: '#D9D9D7', alignItems: 'center', justifyContent: 'center', marginTop: 18 },
-roomLaunchTitle: { color: brand.ink, fontSize: 22, fontWeight: '800' },
-roomLaunchSub: { color: brand.muted, fontSize: 15, marginTop: 2 },
+roomLaunch: { minHeight: 70, borderRadius: 30, flexDirection: 'row', gap: 12, backgroundColor: brand.ink, alignItems: 'center', justifyContent: 'center', marginTop: 18 },
+roomLaunchDisabled: { backgroundColor: brand.soft },
+roomLaunchTitle: { color: brand.bg, fontSize: 22, fontWeight: '800' },
+roomLaunchTitleDisabled: { color: brand.muted },
+roomLaunchSub: { color: brand.bg, opacity: 0.75, fontSize: 15, marginTop: 2 },
+roomLaunchSubDisabled: { color: brand.muted, opacity: 1 },
 });
 
 

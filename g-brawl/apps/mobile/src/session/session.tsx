@@ -1,9 +1,10 @@
 ﻿import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
-import { login as loginRequest, register as registerRequest, setAccessToken, type SessionUser } from '@/src/api';
+import { login as loginRequest, register as registerRequest, setAuthTokens, setTokenChangeListener, type AuthResponse, type SessionUser } from '@/src/api';
 
 const TOKEN_KEY = 'gbrawl.access-token';
+const REFRESH_TOKEN_KEY = 'gbrawl.refresh-token';
 const USER_KEY = 'gbrawl.user';
 type SessionContextValue = {
   hydrated: boolean; token: string | null; user: SessionUser | null;
@@ -33,30 +34,42 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
 
   useEffect(() => {
+    setTokenChangeListener((tokens) => {
+      setToken(tokens?.accessToken ?? null);
+      if (tokens) {
+        void Promise.all([write(TOKEN_KEY, tokens.accessToken), write(REFRESH_TOKEN_KEY, tokens.refreshToken)]);
+      } else {
+        setUser(null);
+        void Promise.all([erase(TOKEN_KEY), erase(REFRESH_TOKEN_KEY), erase(USER_KEY)]);
+      }
+    });
+    return () => setTokenChangeListener(null);
+  }, []);
+
+  useEffect(() => {
     let active = true;
     void (async () => {
       try {
-        const [savedToken, savedUser] = await Promise.all([read(TOKEN_KEY), read(USER_KEY)]);
+        const [savedToken, savedRefreshToken, savedUser] = await Promise.all([read(TOKEN_KEY), read(REFRESH_TOKEN_KEY), read(USER_KEY)]);
         if (!active) return;
         if (savedToken && savedUser) {
           const parsed = JSON.parse(savedUser) as SessionUser;
-          setAccessToken(savedToken); setToken(savedToken); setUser(parsed);
+          setAuthTokens({ accessToken: savedToken, refreshToken: savedRefreshToken ?? savedToken }); setUser(parsed);
         }
-      } catch { setAccessToken(null); }
+      } catch { setAuthTokens(null); }
       finally { if (active) setHydrated(true); }
     })();
     return () => { active = false; };
   }, []);
 
-  const accept = useCallback(async (auth: { accessToken: string; user: SessionUser }) => {
-    setAccessToken(auth.accessToken); setToken(auth.accessToken); setUser(auth.user);
-    await Promise.all([write(TOKEN_KEY, auth.accessToken), write(USER_KEY, JSON.stringify(auth.user))]);
+  const accept = useCallback(async (auth: AuthResponse) => {
+    setAuthTokens({ accessToken: auth.accessToken, refreshToken: auth.refreshToken }); setUser(auth.user);
+    await Promise.all([write(TOKEN_KEY, auth.accessToken), write(REFRESH_TOKEN_KEY, auth.refreshToken), write(USER_KEY, JSON.stringify(auth.user))]);
   }, []);
   const signIn = useCallback(async (email: string, password: string) => accept(await loginRequest(email, password)), [accept]);
   const signUp = useCallback(async (email: string, password: string, nickname: string) => accept(await registerRequest(email, password, nickname)), [accept]);
   const signOut = useCallback(async () => {
-    setAccessToken(null); setToken(null); setUser(null);
-    await Promise.all([erase(TOKEN_KEY), erase(USER_KEY)]);
+    setAuthTokens(null);
   }, []);
   const updateUser = useCallback((data: Partial<SessionUser>) => {
     setUser((current) => {

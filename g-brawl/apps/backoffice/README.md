@@ -1,11 +1,12 @@
-# Back-office web G-Brawl
+# G-Brawl Back-office
 
-Application web autonome, indÃ©pendante dâ€™Expo et du workspace mobile.
+Application d’administration React + TypeScript, servie et compilée par Vite. Depuis la racine : `npm run dev` démarre l’interface et `npm run dev:api` démarre l’API. Build : `npm run build --workspace=@g-brawl/backoffice`.
 
-Depuis la racine du dÃ©pÃ´t, lance `npm run dev`. Le serveur ouvre le back-office dans le navigateur Ã  lâ€™adresse `http://localhost:4173` et nâ€™affiche aucun QR code.
+## Organisation
 
-Lance aussi lâ€™API dans un second terminal avec `npm run dev:api`. La page de connexion utilise `http://localhost:3001` par dÃ©faut; lâ€™adresse peut Ãªtre modifiÃ©e dans le formulaire.
-
-Le compte connectÃ© doit avoir le rÃ´le `ADMIN`. Le back-office permet de gÃ©rer le catalogue des bonus, crÃ©er/modifier/dÃ©sactiver les avatars, importer des mots et parcourir le journal dâ€™audit. Les images des avatars acceptent les formats PNG, JPEG et WebP jusquâ€™Ã  5 Mo; elles sont conservÃ©es dans `apps/api/uploads/avatars` par dÃ©faut.
-
-Pour un dÃ©ploiement, configure `UPLOADS_DIR` vers un disque persistant. Le dossier local est ignorÃ© par Git et ne remplace pas un stockage persistant fourni par lâ€™hÃ©bergeur.
+- `src/main.tsx` : entrée React et styles globaux.
+- `src/react/App.tsx` : session, navigation, notifications et shell responsive.
+- `src/react/api.ts` : client API, session et téléversement d’images.
+- `src/react/pages/<page>Page/` : chaque écran a son composant TSX et sa feuille CSS dédiée : `Login/login.css`, `Dashboard/dashboard.css`, `Bonuses/bonuses.css`, `Avatars/avatars.css`, `Dictionary/dictionary.css`, `Audit/audit.css`.
+- `src/styles/` : styles globaux de base, mise en page et composants partagés.
+- `assets/` : illustrations du back-office.

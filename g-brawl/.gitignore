@@ -9,3 +9,11 @@ coverage
 apps/api/uploads/
 
 /Expo-Go-58.0.6.apk
+*.apk
+gbrawl.dump
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+.vite/
+web-build/

@@ -85,7 +85,7 @@ export default function LobbyScreen() {
     if (!socket) throw new Error('Session indisponible. Reconnecte-toi.');
     if (socket.connected) return socket;
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => { cleanup(); reject(new Error('Le serveur de jeu ne rÃ©pond pas.')); }, 10_000);
+      const timer = setTimeout(() => { cleanup(); reject(new Error('Le serveur de jeu ne répond pas.')); }, 10_000);
       const onConnect = () => { cleanup(); resolve(); };
       const onError = () => { cleanup(); reject(new Error('Connexion au serveur de jeu impossible.')); };
       const cleanup = () => { clearTimeout(timer); socket.off('connect', onConnect); socket.off('connect_error', onError); };

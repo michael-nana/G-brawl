@@ -1,0 +1,150 @@
+/* ---------- Barre du haut ---------- */
+.au-top {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 36px;
+}
+.au-admin {
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: #fdeceb;
+  color: #e5262b;
+  border: 1px solid #f3b9bb;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ---------- Bannière rouge ---------- */
+.au-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 200px;
+  padding: 36px 48px;
+  margin-bottom: 40px;
+  border-radius: 24px;
+  color: #fff;
+  background:
+    radial-gradient(circle at 85% 60%, rgba(255, 255, 255, 0.12), transparent 40%),
+    linear-gradient(100deg, #e5262b 0%, #dc2227 60%, #cf1d23 100%);
+  box-shadow: 0 18px 40px rgba(229, 38, 43, 0.28);
+}
+.au-hero-text {
+  position: relative;
+  z-index: 1;
+  max-width: 55%;
+}
+.au-eyebrow {
+  margin-bottom: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.85);
+}
+.au-hero h2 {
+  margin: 0 0 12px;
+  font-size: 46px;
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+.au-hero p {
+  margin: 0;
+  font-size: 18px;
+  color: rgba(255, 255, 255, 0.88);
+}
+.au-hero-art {
+  position: absolute;
+  right: 40px;
+  bottom: -14px;
+  height: 128%;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.au-hero-art img {
+  height: 100%;
+  width: auto;
+  display: block;
+  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.25));
+}
+.au-bubble {
+  position: absolute;
+  top: 28%;
+  right: 100%;
+  margin-right: -6px;
+  white-space: nowrap;
+  padding: 12px 22px;
+  border-radius: 14px;
+  background: #fff;
+  color: #111;
+  font-size: 16px;
+  font-weight: 500;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+.au-bubble::after {
+  content: '';
+  position: absolute;
+  right: -8px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  background: #fff;
+  border-radius: 3px;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+/* ---------- Tableau ---------- */
+.main .au-page .table-wrap {
+  margin-bottom: 8px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e8e5e0;
+  border-radius: 22px;
+  box-shadow: 0 8px 24px rgba(24, 20, 16, 0.05);
+}
+.main .au-page .table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.main .au-page .table-wrap th {
+  padding: 22px 26px;
+  background: #faf9f7;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #55524d;
+}
+.main .au-page .table-wrap td {
+  padding: 18px 26px;
+  border-top: 1px solid #ece9e4;
+  font-size: 17px;
+  color: #1a1a1a;
+}
+
+/* ---------- Pagination ---------- */
+.main .pagination .actions {
+  gap: 10px;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1100px) {
+  .au-hero-art {
+    display: none;
+  }
+  .au-hero-text {
+    max-width: 100%;
+  }
+}
+@media (max-width: 700px) {
+  .au-hero {
+    padding: 28px 24px;
+  }
+  .au-hero h2 {
+    font-size: 34px;
+  }
+  .main .au-page .table-wrap {
+    overflow-x: auto;
+  }
+}

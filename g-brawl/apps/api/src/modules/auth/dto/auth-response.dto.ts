@@ -24,12 +24,14 @@ export class AuthUserDto {
 
 export class AuthResponseDto {
   accessToken!: string;
+  refreshToken!: string;
   tokenType = 'Bearer';
   user!: AuthUserDto;
 
-  static from(user: User, accessToken: string): AuthResponseDto {
+  static from(user: User, accessToken: string, refreshToken: string): AuthResponseDto {
     const dto = new AuthResponseDto();
     dto.accessToken = accessToken;
+    dto.refreshToken = refreshToken;
     dto.user = AuthUserDto.from(user);
     return dto;
   }

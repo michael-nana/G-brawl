@@ -4,7 +4,7 @@
     "slug": "g-brawl",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/imgs/icone.webp",
     "scheme": "gbrawl",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -22,7 +22,7 @@
     "web": {
       "bundler": "metro",
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/imgs/icone.webp"
     },
     "plugins": [
       "expo-router",

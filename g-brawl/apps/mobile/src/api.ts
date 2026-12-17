@@ -6,7 +6,40 @@ export function resolveImageUrl(imageUrl: string): string {
 }
 
 let accessToken: string | null = null;
+let refreshToken: string | null = null;
+let onTokensChanged: ((tokens: { accessToken: string; refreshToken: string } | null) => void) | null = null;
+let refreshing: Promise<string> | null = null;
 export function setAccessToken(token: string | null) { accessToken = token; }
+export function setAuthTokens(tokens: { accessToken: string; refreshToken: string } | null) {
+  accessToken = tokens?.accessToken ?? null;
+  refreshToken = tokens?.refreshToken ?? null;
+  onTokensChanged?.(tokens);
+}
+export function setTokenChangeListener(listener: typeof onTokensChanged) { onTokensChanged = listener; }
+
+export function refreshSessionTokens(): Promise<string> {
+  if (refreshing) return refreshing;
+  if (!refreshToken) return Promise.reject(new ApiError('Session expirée.', 401));
+  const currentRefreshToken = refreshToken;
+  refreshing = (async () => {
+    try {
+      const response = await fetch(`${API_URL}/auth/refresh`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: currentRefreshToken }),
+      });
+      const payload = await response.json() as AuthResponse & { message?: string };
+      if (!response.ok || !payload.accessToken || !payload.refreshToken) {
+        throw new ApiError(payload.message || 'Impossible de renouveler la session.', response.status);
+      }
+      setAuthTokens({ accessToken: payload.accessToken, refreshToken: payload.refreshToken });
+      return payload.accessToken;
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) setAuthTokens(null);
+      throw error;
+    } finally { refreshing = null; }
+  })();
+  return refreshing;
+}
 
 export type SessionUser = {
   id: string;
@@ -17,7 +50,7 @@ export type SessionUser = {
   avatar?: Pick<Avatar, 'id' | 'name' | 'category' | 'imageUrl'> | null;
   balance: number;
 };
-export type AuthResponse = { accessToken: string; user: SessionUser };
+export type AuthResponse = { accessToken: string; refreshToken: string; user: SessionUser };
 export type Avatar = { id: string; name: string; category: string; imageUrl: string; isActive: boolean; price: number; owned?: boolean };
 export type Profile = {
   id: string; nickname: string; avatar: (Pick<Avatar, 'id' | 'name' | 'category' | 'imageUrl'>) | null;
@@ -81,12 +114,24 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (init.body !== undefined) headers.set('Content-Type', 'application/json');
-  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+  const send = (token: string | null) => {
+    const headers = new Headers(init.headers);
+    if (init.body !== undefined) headers.set('Content-Type', 'application/json');
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    return fetch(`${API_URL}${path}`, { ...init, headers });
+  };
   let response: Response;
-  try { response = await fetch(`${API_URL}${path}`, { ...init, headers }); }
-  catch { throw new ApiError(`Serveur inaccessible. VÃ©rifie EXPO_PUBLIC_API_URL (${API_URL}).`, 0); }
+  try {
+    response = await send(accessToken);
+    if (response.status === 401 && refreshToken && path !== '/auth/login' && path !== '/auth/register' && path !== '/auth/refresh') {
+      await refreshSessionTokens();
+      response = await send(accessToken);
+    }
+  }
+  catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(`Serveur inaccessible. VÃ©rifie EXPO_PUBLIC_API_URL (${API_URL}).`, 0);
+  }
   const text = await response.text();
   let payload: unknown;
   try { payload = text ? JSON.parse(text) : null; } catch { payload = text; }
@@ -119,7 +164,11 @@ export const getGame = (id: string) => request<PublicGame>(`/games/${encodeURICo
 export const getMoves = (id: string) => request<PublicMove[]>(`/games/${encodeURIComponent(id)}/moves`);
 
 export function createGameSocket(token: string): Socket {
-  return io(`${API_URL}/game`, { autoConnect: false, auth: { token }, transports: ['websocket'] });
+  const socket = io(`${API_URL}/game`, { autoConnect: false, auth: { token }, transports: ['websocket'] });
+  socket.on('connect_error', (error) => {
+    if (error.message === 'UNAUTHORIZED' && refreshToken) void refreshSessionTokens().catch(() => undefined);
+  });
+  return socket;
 }
 
 export function emitGameCommand<T>(socket: Socket, event: string, payload: object): Promise<T> {

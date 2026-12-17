@@ -9,9 +9,8 @@ import { useSession } from '@/src/session/session';
 import { brandFor, type BrandColors } from '@/src/theme';
 import { useAppTheme } from '@/src/theme-context';
 
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ IMAGES : modifie les chemins ici â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+//  IMAGES : modifie les chemins ici 
 const GRADE_MASCOT = require('../../assets/imgs/accueil.webp');
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 export default function GradesScreen() {

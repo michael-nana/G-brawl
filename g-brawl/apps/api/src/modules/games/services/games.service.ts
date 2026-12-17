@@ -142,26 +142,36 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
     const opponent = await this.prisma.user.findUnique({ where: { id: game.createdById }, select: { nickname: true } });
     const player = await this.prisma.user.findUnique({ where: { id: userId }, select: { nickname: true } });
     if (opponent?.nickname === player?.nickname) throw new ConflictException('SAME_NICKNAME_NOT_ALLOWED');
-    const startNow = new Date();
-    const deadline = new Date(startNow.getTime() + TURN_MS);
-    const creatorHasSecret = game.players[0].secretWord !== null;
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.gamePlayer.create({ data: { gameId: game.id, userId, turnOrder: 1, secretWord } });
       return tx.game.update({
         where: { id: game.id },
-        data: {
-          status: creatorHasSecret ? GameStatus.IN_PROGRESS : GameStatus.SETUP,
-          roomExpiresAt: null,
-          ...(creatorHasSecret ? { currentPlayerId: game.players[0].id, startedAt: startNow, turnDeadline: deadline } : {}),
-        },
+        data: { status: GameStatus.WAITING, roomExpiresAt: null },
         select: { id: true, status: true, roomCode: true },
       });
     });
     this.clearTimer(game.id);
-    if (creatorHasSecret) this.scheduleTurn(game.id, deadline);
     return updated;
   }
 
+  async startGame(userId: string, gameId: string): Promise<PublicGame> {
+    const game = await this.loadGameForUser(gameId, userId);
+    if (game.createdById !== userId) throw new ForbiddenException('ONLY_HOST_CAN_START');
+    if (game.status !== GameStatus.WAITING) throw new ConflictException('GAME_NOT_WAITING');
+    if (game.players.length !== 2) throw new ConflictException('TWO_PLAYERS_REQUIRED');
+    if (game.players.some((player) => !player.secretWord)) throw new ConflictException('PLAYERS_NOT_READY');
+
+    const startedAt = new Date();
+    const deadline = new Date(startedAt.getTime() + TURN_MS);
+    const changed = await this.prisma.game.updateMany({
+      where: { id: gameId, status: GameStatus.WAITING },
+      data: { status: GameStatus.IN_PROGRESS, currentPlayerId: game.players[0].id, startedAt, turnDeadline: deadline },
+    });
+    if (changed.count !== 1) throw new ConflictException('GAME_STATE_CHANGED_RETRY');
+    this.clearTimer(gameId);
+    this.scheduleTurn(gameId, deadline);
+    return this.getGameState(gameId, userId);
+  }
   async setSecret(userId: string, gameId: string, dto: SetSecretDto) {
     const validation = this.dictionary.validateSecretWord(dto.word);
     if (!validation.valid) {

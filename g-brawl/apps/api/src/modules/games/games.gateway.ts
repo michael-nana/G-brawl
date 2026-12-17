@@ -67,6 +67,14 @@ export class GamesGateway implements OnGatewayInit, OnGatewayConnection {
     return { ...result, state };
   }
 
+  @SubscribeMessage('game:start')
+  async start(@ConnectedSocket() client: AuthSocket, @MessageBody() body: unknown) {
+    const gameId = this.gameId((body as { gameId?: unknown })?.gameId);
+    const state = await this.games.startGame(client.data.user!.sub, gameId);
+    this.server.to(`game:${gameId}`).emit('game:state', state);
+    this.server.to(`game:${gameId}`).emit('game:turnChanged', { currentPlayerId: state.currentPlayerId, turnDeadline: state.turnDeadline });
+    return state;
+  }
   @SubscribeMessage('game:setSecret')
   async setSecret(@ConnectedSocket() client: AuthSocket, @MessageBody() body: unknown) {
     const input = body as { gameId?: unknown; word?: unknown };
